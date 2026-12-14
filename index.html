@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Habits</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#1E6B4F">
+<style>
+body{margin:0;background:#F6F5F2;color:#1F2328;font-family:system-ui,sans-serif}main{max-width:430px;margin:auto;padding:20px 14px}
+button,input{font:inherit;min-height:44px;border-radius:12px;border:2px solid #1E6B4F;background:#fff;color:#1E6B4F;font-weight:600}
+input{display:block;box-sizing:border-box;width:100%;margin:4px 0 12px;padding:0 10px;color:#1F2328;font-weight:400}
+.wide{width:100%;margin-top:8px}.fill{background:#1E6B4F;color:#fff}.card{background:#fff;border-radius:16px;padding:12px;margin:12px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:6px}.row>.g{flex:1}.plain{border:0;background:none}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.day{width:100%;max-width:44px;height:44px;padding:0;border-radius:50%;border-color:#8A9096;color:#1F2328;margin:auto}
+.day.s1{background:#1E6B4F;border-color:#1E6B4F;color:#fff}.day.s2{background:#B3261E;border-color:#B3261E;color:#fff}.day:disabled{opacity:.35}
+progress{width:100%;accent-color:#1E6B4F}dialog{border:0;border-radius:18px;width:80%;max-width:340px}small{color:#565C63}
+</style></head><body><main id="app"></main><dialog id="dlg"></dialog><script>
+const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
+const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let H=JSON.parse(localStorage.getItem('habit-data')||'[]'),open=null,off=0;
+const save=()=>{localStorage.setItem('habit-data',JSON.stringify(H));render()};
+const today=()=>{const d=new Date();d.setHours(12,0,0,0);return d};
+const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const monday=()=>add(today(),-((today().getDay()+6)%7));
+const count=h=>Object.values(h.log).filter(v=>v==1).length;
+const dayBtn=(h,d,label)=>{const k=key(d),s=h.log[k]||0;return `<button class="day s${s}" ${d>today()?'disabled':''} onclick="tap('${h.id}','${k}')" aria-label="${k} ${['not updated','done','not done'][s]}">${s==1?'✓':s==2?'✕':label}</button>`};
+function tap(id,k){const h=H.find(x=>x.id==id);h.log[k]=((h.log[k]||0)+1)%3;if(!h.log[k])delete h.log[k];save()}
+function view(id){open=id;off=0;render()}
+function move(n){off+=n;render()}
+function del(id){if(confirm('Remove this habit and its data?')){H=H.filter(h=>h.id!=id);open=null;save()}}
+function render(){
+ const h=H.find(x=>x.id==open);
+ if(h){const t=today(),f=new Date(t.getFullYear(),t.getMonth()+off,1,12),n=new Date(f.getFullYear(),f.getMonth()+1,0).getDate();
+  let c=[...'MTWTFSS'].map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat((f.getDay()+6)%7),a=[0,0,0];
+  for(let i=0;i<n;i++){const d=add(f,i);c+=dayBtn(h,d,i+1);if(d<=t)a[h.log[key(d)]||0]++}
+  $('#app').innerHTML=`<button class="plain" onclick="view(null)">‹ Back</button><h1>${esc(h.name)}</h1><div class="row"><button onclick="move(-1)">‹</button><b>${f.toLocaleString('en-IN',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div><div class="card grid">${c}</div><p>✓ ${a[1]} done · ✕ ${a[2]} not done · ○ ${a[0]} empty</p><small>Tap a date to change it.</small>`;return}
+ $('#app').innerHTML='<h1>My Habits</h1><small>✓ Done · ✕ Not done · ○ Not updated</small>'+H.map(h=>`<div class="card"><div class="row"><button class="plain g" style="text-align:left" onclick="view('${h.id}')">${esc(h.name)} ›</button><button class="plain" aria-label="Remove" onclick="del('${h.id}')">×</button></div><div class="grid">${[...'MTWTFSS'].map((l,i)=>dayBtn(h,add(monday(),i),l)).join('')}</div><p><b>${count(h)} / ${h.goal}</b> days done</p><progress max="${h.goal}" value="${count(h)}"></progress>${h.time?`<button class="wide" onclick="calendar('${h.id}')">⏰ ${h.time} · add to calendar</button>`:''}<button class="wide" onclick="shareBox('${h.id}')">Share PDF</button></div>`).join('')+`<button class="wide fill" onclick="newHabit()">+ Add habit</button><p><b>Download Excel</b></p><div class="row">${['Week','Month','Year','Till now'].map((t,i)=>`<button class="g" onclick="excel(${i})">${t}</button>`).join('')}</div>`;
+}
+function box(html){$('#dlg').innerHTML=html+'<button class="wide" onclick="dlg.close()">Cancel</button>';$('#dlg').showModal()}
+function newHabit(){box(`<label>Habit name<input id="n" maxlength="40"></label><label>Goal (days)<input id="g" type="number" value="100" min="1"></label><label>Remind me at<input id="t" type="time"></label><button class="wide fill" onclick="create()">Save habit</button>`)}
+function create(){const n=$('#n').value.trim();if(!n)return;H.push({id:'h'+Date.now(),name:n,goal:+$('#g').value||100,time:$('#t').value,log:{}});$('#dlg').close();if(window.Notification)Notification.requestPermission();save()}
+function give(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click()}
+function calendar(id){const h=H.find(x=>x.id==id),s=key(today()).replace(/-/g,'')+'T'+h.time.replace(':','')+'00';
+ give(new File([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:habits','BEGIN:VEVENT','UID:'+h.id,'DTSTAMP:'+s,'DTSTART:'+s,'RRULE:FREQ=DAILY','SUMMARY:'+h.name,'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:'+h.name,'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n')],'reminder.ics',{type:'text/calendar'}))}
+let rung='';
+setInterval(()=>{const d=new Date(),now=pad(d.getHours())+':'+pad(d.getMinutes());if(rung==now||!window.Notification||Notification.permission!='granted')return;rung=now;H.filter(h=>h.time==now).forEach(h=>navigator.serviceWorker.ready.then(r=>r.showNotification('Habit reminder',{body:h.name,icon:'icon-192.png'})))},20000);
+function shareBox(id){const f=pdf(H.find(x=>x.id==id));box(`<h3>${esc(f.name)}</h3><button class="wide fill" id="s">Share with anyone</button><button class="wide" id="d">Save PDF to phone</button>`);
+ $('#d').onclick=()=>give(f);$('#s').onclick=()=>navigator.canShare&&navigator.canShare({files:[f]})?navigator.share({files:[f]}).catch(()=>{}):give(f)}
+function pdf(h){
+ const c=document.createElement('canvas');c.width=1240;c.height=1754;const x=c.getContext('2d'),t=today();
+ const text=(s,a,b,z=32,col='#1F2328')=>{x.fillStyle=col;x.font=z+'px sans-serif';x.fillText(s,a,b)};
+ const dot=(a,b,s,l)=>{x.beginPath();x.arc(a,b,36,0,7);x.fillStyle=s==1?'#1E6B4F':s==2?'#B3261E':'#fff';x.fill();x.strokeStyle='#888';x.stroke();text(s==1?'✓':s==2?'✕':l,a-14,b+10,28,s?'#fff':'#333')};
+ text('','0','0');x.fillStyle='#fff';x.fillRect(0,0,1240,1754);
+ text(h.name,80,120,60);text('Report date: '+t.toDateString(),80,180);
+ const done=count(h);text(done+' / '+h.goal+' days done',80,250,40);x.fillStyle='#ddd';x.fillRect(80,275,1080,24);x.fillStyle='#1E6B4F';x.fillRect(80,275,1080*Math.min(1,done/h.goal),24);
+ text('This week (Monday to Sunday)',80,370);[...'MTWTFSS'].forEach((l,i)=>dot(130+i*110,430,h.log[key(add(monday(),i))]||0,l));
+ text(t.toLocaleString('en-IN',{month:'long',year:'numeric'}),80,540);
+ const f=new Date(t.getFullYear(),t.getMonth(),1,12),gap=(f.getDay()+6)%7,a=[0,0,0],day=[],tot=[];let sum=0;
+ for(let i=0;i<new Date(t.getFullYear(),t.getMonth()+1,0).getDate();i++){const d=add(f,i),s=h.log[key(d)]||0,p=i+gap;dot(130+p%7*110,600+Math.floor(p/7)*90,s,i+1);if(d<=t){a[s]++;day.push(s==1?1:0);sum+=s==1;tot.push(sum)}}
+ text(`Done ${a[1]}   Not done ${a[2]}   Empty ${a[0]}`,80,1180);
+ const line=(v,m,col)=>{x.strokeStyle=x.fillStyle=col;x.lineWidth=5;x.beginPath();v.forEach((y,i)=>{const px=100+i*1040/Math.max(1,v.length-1),py=1600-y/m*320;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()};
+ line(day,1,'#0000EE');line(tot,Math.max(1,sum),'#F5A623');text('Blue: done each day (0 or 1)',80,1660,28,'#0000EE');text('Orange: total this month ('+sum+')',640,1660,28,'#8A5200');
+ const jpg=atob(c.toDataURL('image/jpeg',.9).split(',')[1]);
+ const draw='q 595 0 0 842 0 0 cm /I Do Q';
+ const objs=['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>','<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>',`<</Type/XObject/Subtype/Image/Width 1240/Height 1754/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>stream\n${jpg}\nendstream`,`<</Length ${draw.length}>>stream\n${draw}\nendstream`];
+ let out='%PDF-1.4\n';const at=objs.map((o,i)=>{const p=out.length;out+=`${i+1} 0 obj\n${o}\nendobj\n`;return p});
+ const xr=out.length;out+='xref\n0 6\n0000000000 65535 f \n'+at.map(p=>String(p).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`;
+ return new File([Uint8Array.from(out,ch=>ch.charCodeAt(0))],h.name.replace(/[\\/:*?"<>|]/g,'')+'-report.pdf',{type:'application/pdf'});
+}
+function excel(r){
+ if(!H.length)return alert('Add a habit first');
+ const t=today();let from=[monday(),new Date(t.getFullYear(),t.getMonth(),1,12),new Date(t.getFullYear(),0,1,12)][r];
+ if(!from){const k=H.flatMap(h=>Object.keys(h.log)).sort()[0];from=k?new Date(k+'T12:00'):t}
+ const rows=[['Date',...H.map(h=>h.name),'Done that day','Total so far']],per=H.map(()=>0);let sum=0;
+ for(let d=from;d<=t;d=add(d,1)){let n=0;const s=H.map((h,i)=>{const v=h.log[key(d)];if(v==1){n++;per[i]++}return v==1?'Done':v==2?'Not done':''});sum+=n;rows.push([key(d),...s,n,sum])}
+ const last=rows.length;rows.push(['Days done',...per,sum]);
+ give(new File([makeXlsx(rows,last)],'habits-'+['week','month','year','till-now'][r]+'.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+render();
+function makeXlsx(rows,last){
+ const col=i=>(i>25?col((i/26|0)-1):'')+String.fromCharCode(65+i%26);
+ const x=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+ const sheet=rows.map((r,i)=>`<row r="${i+1}">`+r.map((v,j)=>{const ref=col(j)+(i+1);return typeof v=='number'?`<c r="${ref}"><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"><is><t>${x(v)}</t></is></c>`}).join('')+'</row>').join('');
+ const n=rows[0].length,R='http://schemas.openxmlformats.org/',rel=(type,target)=>`<Relationships xmlns="${R}package/2006/relationships"><Relationship Id="r1" Type="${R}officeDocument/2006/relationships/${type}" Target="${target}"/></Relationships>`;
+ const ns=`xmlns:r="${R}officeDocument/2006/relationships"`,ct='application/vnd.openxmlformats-officedocument.';
+ const line=(i,j,color,a,b,pos,cross)=>`<c:lineChart><c:grouping val="standard"/><c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>Habits!$${col(j)}$1</c:f></c:strRef></c:tx><c:spPr><a:ln w="28575"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln></c:spPr><c:cat><c:strRef><c:f>Habits!$A$2:$A$${last}</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>Habits!$${col(j)}$2:$${col(j)}$${last}</c:f></c:numRef></c:val><c:smooth val="0"/></c:ser><c:marker val="1"/><c:axId val="${a}"/><c:axId val="${b}"/></c:lineChart>`;
+ const axes=(a,b,pos,hide,cross)=>`<c:catAx><c:axId val="${a}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${hide}"/><c:axPos val="b"/><c:crossAx val="${b}"/></c:catAx><c:valAx><c:axId val="${b}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/><c:numFmt formatCode="0" sourceLinked="0"/><c:crossAx val="${a}"/><c:crosses val="${cross}"/></c:valAx>`;
+ const files={
+ '[Content_Types].xml':`<Types xmlns="${R}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${ct}spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/s.xml" ContentType="${ct}spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/d.xml" ContentType="${ct}drawing+xml"/><Override PartName="/xl/charts/c.xml" ContentType="${ct}drawingml.chart+xml"/></Types>`,
+ '_rels/.rels':rel('officeDocument','xl/workbook.xml'),
+ 'xl/workbook.xml':`<workbook xmlns="${R}spreadsheetml/2006/main" ${ns}><sheets><sheet name="Habits" sheetId="1" r:id="r1"/></sheets></workbook>`,
+ 'xl/_rels/workbook.xml.rels':rel('worksheet','worksheets/s.xml'),
+ 'xl/worksheets/s.xml':`<worksheet xmlns="${R}spreadsheetml/2006/main" ${ns}><cols><col min="1" max="${n}" width="16" customWidth="1"/></cols><sheetData>${sheet}</sheetData><drawing r:id="r1"/></worksheet>`,
+ 'xl/worksheets/_rels/s.xml.rels':rel('drawing','../drawings/d.xml'),
+ 'xl/drawings/d.xml':`<xdr:wsDr xmlns:xdr="${R}drawingml/2006/spreadsheetDrawing" xmlns:a="${R}drawingml/2006/main" xmlns:c="${R}drawingml/2006/chart" ${ns}><xdr:twoCellAnchor><xdr:from><xdr:col>${n+1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${n+8}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>18</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Graph"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${R}drawingml/2006/chart"><c:chart r:id="r1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`,
+ 'xl/drawings/_rels/d.xml.rels':rel('chart','../charts/c.xml'),
+ 'xl/charts/c.xml':`<c:chartSpace xmlns:c="${R}drawingml/2006/chart" xmlns:a="${R}drawingml/2006/main"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea>${line(0,n-2,'0000EE',1,2)}${line(1,n-1,'F5A623',3,4)}${axes(1,2,'l',0,'autoZero')}${axes(3,4,'r',1,'max')}</c:plotArea><c:legend><c:legendPos val="b"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`};
+ const enc=new TextEncoder,parts=[],dir=[];let off=0;
+ const crc=b=>{let c=-1;for(const v of b){c^=v;for(let k=0;k<8;k++)c=c>>>1^(0xEDB88320&-(c&1))}return(c^-1)>>>0};
+ const head=list=>{const b=[];for(const[v,s]of list)for(let i=0;i<s;i++)b.push(v>>>8*i&255);return new Uint8Array(b)};
+ for(const[name,body]of Object.entries(files)){const f=enc.encode(name),d=enc.encode(body),m=[[20,2],[0x800,2],[0,2],[0,2],[33,2],[crc(d),4],[d.length,4],[d.length,4],[f.length,2],[0,2]];
+  parts.push(head([[0x04034b50,4],...m]),f,d);dir.push(head([[0x02014b50,4],[20,2],...m,[0,2],[0,2],[0,2],[0,4],[off,4]]),f);off+=30+f.length+d.length}
+ const size=dir.reduce((s,a)=>s+a.length,0),c=Object.keys(files).length;
+ return new Blob([...parts,...dir,head([[0x06054b50,4],[0,4],[c,2],[c,2],[size,4],[off,4],[0,2]])]);
+}
+</script></body></html>
